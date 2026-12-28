@@ -35,6 +35,22 @@ test "tool windows advance across UTF-8 boundaries and queries are data" {
     assert tool_query("a? &x=#") == "a%3F%20%26x%3D%23"
 }
 
+test "tool pagination tracks next_offset out of band without stripping page content" {
+    let whole = tool_sliced("nextOffset=100\n\n",std.json.Value.parse("{\"limit\":64000}")?)
+    assert whole.next_offset == 0 && whole.text == "nextOffset=100\n\n"
+    assert agent_page_body(whole.text,whole.next_offset) == "nextOffset=100\n\n"
+
+    let multi = "nextOffset=1\nnextOffset=99\ntail"
+    let first = tool_sliced(multi,std.json.Value.parse("{\"limit\":13}")?)
+    assert first.next_offset == 13 && first.text == "nextOffset=13\nnextOffset=1\n"
+    let second = tool_sliced(multi,std.json.Value.parse("{\"offset\":13,\"limit\":64000}")?)
+    assert second.next_offset == 0 && second.text == "nextOffset=99\ntail"
+    assert "${agent_page_body(first.text,first.next_offset)}${agent_page_body(second.text,second.next_offset)}" == multi
+
+    let masked = tool_output(ToolBrowser { context:"test",masks:["secret"] },tool_sliced("secret-more",std.json.Value.parse("{\"limit\":6}")?))
+    assert masked.next_offset == 6 && agent_page_body(masked.text,masked.next_offset) == "[redacted]"
+}
+
 test "MCP names are decoded, then matched exactly" {
     assert mcp_name_matches("=?base64?dHJlZQ==?=","tree")
     assert !mcp_name_matches("=?base64?dHJlZQ==?=","click")
