@@ -213,6 +213,19 @@ test "repeated Open Graph, social fallback and alternate links" {
     assert option(m.get("alternates")?.at(0)?, "lang") == "fr"
 }
 
+test "meta tags combining property, name and itemprop populate all matching fields without duplicates" {
+    let d = page("<head><meta property='og:title' name='twitter:title' content='Both'><meta property='og:description' name='description' content='Summary'><meta itemprop='datePublished dateModified' content='2026-02-01'><meta property='OG:Image' name='og:image' itemprop='og:image twitter:image' content='Once'><meta name='Robots' itemprop='ROBOTS author' content='noindex'></head>")
+    let m = std.json.Value.parse(metadata(d))?
+    assert m.get("open_graph")?.get("title")?.encode() == r#"["Both"]"#
+    assert m.get("twitter")?.get("title")?.encode() == r#"["Both"]"#
+    assert m.get("open_graph")?.get("description")?.encode() == r#"["Summary"]"#
+    assert option(m, "description") == "Summary"
+    assert option(m, "modified") == "2026-02-01" && option(m, "published") == "2026-02-01"
+    assert m.get("open_graph")?.get("image")?.encode() == r#"["Once"]"#
+    assert m.get("twitter")?.get("image")?.encode() == r#"["Once"]"#
+    assert option(m, "robots") == "noindex" && option(m, "author") == "noindex"
+}
+
 test "rowspan ends when an appended row changes parent" {
     let d = dom.Document.new()
     let table = d.create_element("table")
