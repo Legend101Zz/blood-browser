@@ -219,6 +219,19 @@ test "HTML: dialog close, popover toggles and exclusive details" {
     check_html(mut rt, "s.click(); n.open && !m.open")?
 }
 
+test "HTML: dialog form submit only updates returnValue when submitter has a value attribute" {
+    let rt = js.Runtime.new()?
+    defer rt.close()
+    html_fixture(mut rt, "<dialog id=d open><form id=f method=dialog><button id=plain>OK</button><button id=empty value=''>Empty</button><button id=named value='ok'>Named</button><input id=inp type=submit><input id=img1 type=image><input id=img2 type=image value='ignored'></form></dialog>")
+    check_html(mut rt, "d.returnValue='preset'; plain.click(); !d.open && d.returnValue==='preset'")?
+    check_html(mut rt, "d.show(); inp.click(); !d.open && d.returnValue==='preset'")?
+    check_html(mut rt, "d.show(); img1.click(); !d.open && d.returnValue==='0,0'")?
+    check_html(mut rt, "d.show(); d.returnValue='preset'; f.requestSubmit(img1); !d.open && d.returnValue==='0,0'")?
+    check_html(mut rt, "d.show(); d.returnValue='preset'; img2.click(); !d.open && d.returnValue==='0,0'")?
+    check_html(mut rt, "d.show(); d.returnValue='preset'; empty.click(); !d.open && d.returnValue===''")?
+    check_html(mut rt, "d.show(); named.click(); !d.open && d.returnValue==='ok'")?
+}
+
 test "HTML: decimal steps, wrapping times, CSS colours, IDN and autocomplete" {
     let rt = js.Runtime.new()?
     defer rt.close()
