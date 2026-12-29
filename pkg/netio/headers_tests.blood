@@ -210,3 +210,18 @@ test "repeated caller headers preserve all values while keeping source precedenc
     let dropped = request_headers(HeaderInput { url, req, method: "GET", config: suppress, page, rel: .Same, origin: "", cookie: "", h2: true, extra })
     assert !has_header(dropped, "accept")
 }
+
+test "mixed-case Cache-Control extra is overridden exactly once" {
+    let url = std.url.parse("https://example.test/")?
+    let page: Option<std.url.Url> = .None
+    let extra: Vec<Header> = [Header { name: "Cache-Control", value: "max-age=0" }]
+    let cfg = Config { headers: [Header { name: "cache-control", value: "no-cache" }] }
+    let req = Request { url: url.text.clone(), dest: .Document }
+    let configured = request_headers(HeaderInput { url, req, method: "GET", config: cfg, page, rel: .Same, origin: "", cookie: "", h2: true, extra })
+    assert configured[0].name == "cache-control"
+    assert header_all(configured, "cache-control") == "no-cache"
+    req.headers.push(Header { name: "Cache-CONTROL", value: "no-store" })
+    let overridden = request_headers(HeaderInput { url, req, method: "GET", config: cfg, page, rel: .Same, origin: "", cookie: "", h2: true, extra })
+    assert overridden[0].name == "cache-control"
+    assert header_all(overridden, "cache-control") == "no-store"
+}
