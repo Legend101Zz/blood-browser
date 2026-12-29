@@ -15,6 +15,47 @@ priv struct ToolScan { nodes: Vec<base.NodeId>, cut: str = "" }
 /// The rows of one frame, a sentence when some have no ref, and whether the budget left some out.
 priv struct ToolRows { text: str, cut: str = "", more: bool = false }
 
+priv fn tool_inline_tag(tag:str) -> bool {
+    tag is "abbr" | "b" | "bdi" | "bdo" | "big" | "cite" | "code" | "data" | "del" | "dfn" | "em" | "font"
+        | "i" | "ins" | "kbd" | "mark" | "q" | "rp" | "rt" | "ruby" | "s" | "samp" | "small" | "span"
+        | "strike" | "strong" | "sub" | "sup" | "time" | "tt" | "u" | "var"
+}
+
+/// Collect visible text inside an element and its non-interactive inline formatting
+/// descendants so container elements do not absorb child blocks or interactive controls.
+priv fn tool_inline_text(h:web.Host,labels:AxLabels,root:base.NodeId,limit:u64) -> str {
+    let d: view dom.Document = h.doc
+    let out = ""
+    let stack: Vec<base.NodeId> = []
+    let child = d.at(root).last
+    while child.is_some() && stack.len() < 4096 {
+        stack.push(child)
+        child = d.at(child).prev
+    }
+    let visited: u64 = 0
+    while !stack.is_empty() && visited < 4096 && out.len() < limit {
+        let k = stack.remove(stack.len()-1) ?? break
+        visited += 1
+        if d.at(k).kind is .Text {
+            let chunk: view str = d.at(k).text
+            let room = limit - out.len()
+            if chunk.len() <= room { out.push(chunk) }
+            else { out.push(chunk[..chunk.floor_char_boundary(room)]); break }
+            continue
+        }
+        if !(d.at(k).kind is .Element) || ax_hidden(h,k) { continue }
+        let tag = tag_of(d,k)
+        if tag == "br" { out.push(" "); continue }
+        if !tool_inline_tag(tag) || tool_interactive(d,k,ax_role(h,labels,k)) { continue }
+        let sub = d.at(k).last
+        while sub.is_some() && stack.len() < 4096 {
+            stack.push(sub)
+            sub = d.at(sub).prev
+        }
+    }
+    out
+}
+
 /// Search the light DOM and shadow trees in document order. Never use a
 /// page-defined querySelector or assign attributes to manufacture a locator.
 /// With `only`, a node of this document, nothing else matches.
@@ -23,7 +64,9 @@ priv fn tool_scan(h:web.Host,args:std.json.Value,kind:str,only:Option<NodeAt>) -
     let sel = j_str(args,"selector")
     let role = j_str(args,"role")
     let label = j_str(args,"name")
-    let text = lower_ascii(j_str(args,"text"))
+    let raw_text = j_str(args,"text")
+    let text = lower_ascii(web.collapse(raw_text))
+    if text == "" { text = lower_ascii(raw_text) }
     let matches: Set<u32> = Set.new()
     if sel != "" {
         let list = css.parse_selector(sel) ?? fail bad_selector()
@@ -63,7 +106,10 @@ priv fn tool_scan(h:web.Host,args:std.json.Value,kind:str,only:Option<NodeAt>) -
         if label != "" || text != "" {
             let name = ax_text(h,labels,n)
             if label != "" && name != label { continue }
-            if text != "" && !lower_ascii(name).contains(text) && tool_own_text(d,n,text) == "" { continue }
+            if text != "" && !lower_ascii(web.collapse(name)).contains(text) {
+                let inline = web.collapse(tool_inline_text(h,labels,n,65536))
+                if !lower_ascii(inline).contains(text) { continue }
+            }
         }
         // Only one more match proves that something is left out.
         if out.len() >= 10000 { cut = "Cut after 10000 elements. Use find with a selector, name, role or text for the rest."; break }
@@ -107,7 +153,7 @@ priv fn tool_merge(h:web.Host,mut found:Vec<base.NodeId>,text:str) {
     for i in 0..found.len() {
         roles.push(ax_role(h,labels,found[i]))
         let words = lower_ascii(web.collapse(ax_text(h,labels,found[i])))
-        if !words.contains(text) { words = lower_ascii(web.collapse(tool_own_text(d,found[i],text))) }
+        if !words.contains(text) { words = lower_ascii(web.collapse(tool_inline_text(h,labels,found[i],65536))) }
         said.push(words)
     }
     let gone: Set<u32> = Set.new()
@@ -171,7 +217,9 @@ priv fn tool_nodes(c:Cdp,mut p:web.Page,args:std.json.Value,unique:bool) -> Vec<
         // Names are made of the words that have a box; a selector alone needs no layout.
         if j_str(args,"role") != "" || j_str(args,"name") != "" || j_str(args,"text") != "" { p.host.ensure_layout() } else { p.host.ensure_style() }
         let scan = tool_scan(p.host,args,"find",.None)?
-        let text = lower_ascii(j_str(args,"text"))
+        let raw_text = j_str(args,"text")
+        let text = lower_ascii(web.collapse(raw_text))
+        if text == "" { text = lower_ascii(raw_text) }
         if unique && text != "" { tool_merge(p.host,mut scan.nodes,text) }
         for node in scan.nodes {
             out.push(NodeAt { doc,node })
@@ -239,11 +287,7 @@ priv fn tool_rows(mut c:Cdp,mut rt:js.Runtime,frame:u32,nodes:Vec<base.NodeId>,b
         let name = ax_text(rt.host,labels,n)
         let tag = tag_of(rt.host.doc,n)
         if name == "" && !(tag is "input" | "select" | "textarea" | "form" | "iframe") {
-            let k = rt.host.doc.at(n).first
-            while k.is_some() && name.len() < 160 {
-                if rt.host.doc.at(k).kind is .Text { name.push(tool_short(rt.host.doc.at(k).text,160)) }
-                k = rt.host.doc.at(k).next
-            }
+            name = tool_inline_text(rt.host,labels,n,512)
         }
         let level: u32 = 0
         let at = rt.host.doc.at(n).parent

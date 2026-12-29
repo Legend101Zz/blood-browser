@@ -445,6 +445,39 @@ test "MCP forms and select treat options inside a disabled optgroup as disabled"
     assert p.evaluate("document.querySelector('#s').value")? == "\"d\""
 }
 
+test "MCP find with text matches text split across inline child elements" {
+    let c = Cdp {
+        id: "target", config: CdpPageConfig {}, objects: Map.new(), functions: Map.new()
+        net: NetLog { reqs: Map.new() }, streams: Map.new(), cover: Coverage { used: Set.new() }
+        trace: Trace { events: std.bytes.Bytes.new(), before: Map.new() }, tx: std.bytes.Bytes.new(), rng: 0
+    }
+    c.frames.push(FrameRec { doc: 0, id: "target", loader: "first", url: "http://127.0.0.1:8080/find" })
+    let p = web.Page.open(net.Handle.offline()?, web.PageOptions { scripts: true, visuals: true })
+    defer p.close()
+    let html = "<main><div id=\"outer\"><p id=\"plain\">Plain Hello World</p><p id=\"inline\">Inline <b>Hello</b> World</p><div id=\"card\">Price: <span><strong>10</strong>\n  <em>USD</em></span></div><p id=\"vis\">Keep <span hidden>Secret</span> Visible</p><p id=\"wrap\">Click <button id=\"act\">Save</button> now</p></div></main>"
+    let _ = p.set_content(html, "http://127.0.0.1:8080/find")
+
+    let plain = tool_tree(mut c, mut p, "find", std.json.Value.parse("{\"text\":\"Plain Hello World\"}")?)?
+    assert plain.contains("paragraph \"Plain Hello World\" id=\"plain\"")
+
+    let inline = tool_tree(mut c, mut p, "find", std.json.Value.parse("{\"text\":\"Inline Hello World\"}")?)?
+    assert inline.contains("paragraph \"Inline Hello World\" id=\"inline\"")
+    assert !inline.contains("id=\"outer\"")
+    assert tool_nodes(c, mut p, std.json.Value.parse("{\"text\":\"Inline Hello World\"}")?, true)?.len() == 1
+
+    let card = tool_tree(mut c, mut p, "find", std.json.Value.parse("{\"text\":\"Price: 10 USD\"}")?)?
+    assert card.contains("id=\"card\"")
+    assert tool_nodes(c, mut p, std.json.Value.parse("{\"text\":\"Price: 10 USD\"}")?, true)?.len() == 1
+
+    let vis = tool_tree(mut c, mut p, "find", std.json.Value.parse("{\"text\":\"Keep Visible\"}")?)?
+    assert vis.contains("id=\"vis\"")
+    let secret = tool_tree(mut c, mut p, "find", std.json.Value.parse("{\"text\":\"Secret\"}")?)?
+    assert secret.starts_with("No matches")
+
+    let save = tool_nodes(c, mut p, std.json.Value.parse("{\"text\":\"Save\"}")?, true)?
+    assert save.len() == 1 && attr_text(p.host.doc, save[0].node, "id") == "act"
+}
+
 test "tab continuations record a read without the previous tab binding" {
     let a = Agent { browser:ToolBrowser { context:"test" } }
     for args in [r#"{"action":"close","tab":"old","offset":20,"limit":10}"#,r#"{"action":"switch","tab":"old","offset":20,"limit":10}"#] {
