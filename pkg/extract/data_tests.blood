@@ -213,6 +213,18 @@ test "repeated Open Graph, social fallback and alternate links" {
     assert option(m.get("alternates")?.at(0)?, "lang") == "fr"
 }
 
+test "a secondary generic date does not replace the publication date" {
+    let explicit = "<meta itemprop=datePublished content=2020-01-01>"
+    let generic = "<meta property=og:updated_time name=date content=2021-01-01>"
+    for text in ["$explicit$generic", "$generic$explicit"] {
+        let m = std.json.Value.parse(metadata(page(text)))?
+        assert option(m, "published") == "2020-01-01"
+        assert option(m, "modified") == "2021-01-01"
+    }
+    let only = std.json.Value.parse(metadata(page(generic)))?
+    assert option(only, "published") == "2021-01-01"
+}
+
 test "meta tags combining property, name and itemprop populate all matching fields without duplicates" {
     let d = page("<head><meta property='og:title' name='twitter:title' content='Both'><meta property='og:description' name='description' content='Summary'><meta itemprop='datePublished dateModified' content='2026-02-01'><meta property='OG:Image' name='og:image' itemprop='og:image twitter:image' content='Once'><meta name='Robots' itemprop='ROBOTS author' content='noindex'></head>")
     let m = std.json.Value.parse(metadata(d))?
