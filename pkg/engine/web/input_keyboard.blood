@@ -4,7 +4,7 @@ pub fn Page.press(mut p: Page, key: str) fails { LoadError } {
     send_input(mut p, InputAction { kind: .Key, text: base.own(key) })?
 }
 pub fn Page.press_on(mut p: Page, selector: str, key: str) fails { LoadError } {
-    let (node, _) = input_ready(mut p, selector, INPUT_TIMEOUT)?
+    let (node, _) = input_target(mut p, selector)?
     send_input(mut p, InputAction { kind: .Key, node, text: base.own(key) })?
 }
 pub fn Page.press_at(mut p: Page, x: f32, y: f32, key: str) fails { LoadError } {
@@ -13,7 +13,7 @@ pub fn Page.press_at(mut p: Page, x: f32, y: f32, key: str) fails { LoadError } 
 }
 
 pub fn Page.type_text(mut p: Page, selector: str, text: str) fails { LoadError } {
-    let (node, _) = input_ready(mut p, selector, INPUT_TIMEOUT)?
+    let (node, _) = input_target(mut p, selector)?
     input_type_text(mut p, node, text)?
 }
 pub fn Page.type_at(mut p: Page, x: f32, y: f32, text: str) fails { LoadError } {
@@ -123,7 +123,7 @@ priv fn input_key(mut rt: js.Runtime, n: base.NodeId, text: str) -> bool {
     let up = key_node(rt.host)
     let allowed = key_notify(mut rt, up, "keyup", k)
     if allowed && k.key == " " && target == up && (html_tag(rt.host.doc, up) is "button" | "summary" ||
-        (html_tag(rt.host.doc, up) == "input" && input_type(rt.host.doc, up) is "checkbox" | "radio" | "button" | "submit")) {
+        (html_tag(rt.host.doc, up) == "input" && input_type(rt.host.doc, up) is "checkbox" | "radio" | "button" | "submit" | "image")) {
         synthetic_click(mut rt, up, true)
     }
     true
@@ -257,7 +257,7 @@ priv fn key_default(mut rt: js.Runtime, n: base.NodeId, k: KeyStroke) {
     }
     let editing_host = tag != "textarea" && tag != "input" && ElementContentEditable_is_content_editable(rt.host.doc, n)
     if k.key == "Enter" && tag != "textarea" && !editing_host {
-        if (tag is "button" | "summary" | "a") || typ is "submit" | "button" | "reset" {
+        if (tag is "button" | "summary" | "a") || typ is "submit" | "button" | "reset" | "image" {
             synthetic_click(mut rt, n, true)
         } else if tag == "input" {
             input_commit(mut rt, n)
