@@ -225,6 +225,22 @@ test "a secondary generic date does not replace the publication date" {
     assert option(only, "published") == "2021-01-01"
 }
 
+test "generic meta dates beat unqualified time elements while explicit time dates win" {
+    let generic = "<meta name=date content=2020-01-01>"
+    let plain_time = "<time datetime=2025-01-01>Comment</time>"
+    let pub_time = "<time itemprop=datePublished datetime=2026-01-01>Published</time>"
+    for text in ["$generic$plain_time", "$plain_time$generic"] {
+        let m = std.json.Value.parse(metadata(page(text)))?
+        assert option(m, "published") == "2020-01-01"
+    }
+    let dc = std.json.Value.parse(metadata(page("<meta name=dc.date content=2020-02-02>$plain_time")))?
+    assert option(dc, "published") == "2020-02-02"
+    for text in ["$generic$pub_time", "$pub_time$generic"] {
+        let m = std.json.Value.parse(metadata(page(text)))?
+        assert option(m, "published") == "2026-01-01"
+    }
+}
+
 test "meta tags combining property, name and itemprop populate all matching fields without duplicates" {
     let d = page("<head><meta property='og:title' name='twitter:title' content='Both'><meta property='og:description' name='description' content='Summary'><meta itemprop='datePublished dateModified' content='2026-02-01'><meta property='OG:Image' name='og:image' itemprop='og:image twitter:image' content='Once'><meta name='Robots' itemprop='ROBOTS author' content='noindex'></head>")
     let m = std.json.Value.parse(metadata(d))?
