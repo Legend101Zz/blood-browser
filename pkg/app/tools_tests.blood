@@ -473,9 +473,14 @@ test "MCP find with text matches text split across inline child elements" {
     assert vis.contains("id=\"vis\"")
     let secret = tool_tree(mut c, mut p, "find", std.json.Value.parse("{\"text\":\"Secret\"}")?)?
     assert secret.starts_with("No matches")
+    let across = tool_tree(mut c, mut p, "find", std.json.Value.parse(r#"{"text":"Click now"}"#)?)?
+    assert across.starts_with("No matches")
 
     let save = tool_nodes(c, mut p, std.json.Value.parse("{\"text\":\"Save\"}")?, true)?
     assert save.len() == 1 && attr_text(p.host.doc, save[0].node, "id") == "act"
+    let _ = p.evaluate("document.getElementById('plain').textContent='x'.repeat(66000)+'Needle';1")?
+    let late = tool_tree(mut c, mut p, "find", std.json.Value.parse(r#"{"text":"Needle"}"#)?)?
+    assert !late.starts_with("No matches")
 }
 
 test "tab continuations record a read without the previous tab binding" {

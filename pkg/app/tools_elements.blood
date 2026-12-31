@@ -23,7 +23,7 @@ priv fn tool_inline_tag(tag:str) -> bool {
 
 /// Collect visible text inside an element and its non-interactive inline formatting
 /// descendants so container elements do not absorb child blocks or interactive controls.
-priv fn tool_inline_text(h:web.Host,labels:AxLabels,root:base.NodeId,limit:u64) -> str {
+priv fn tool_inline_text(h:web.Host,labels:AxLabels,root:base.NodeId,limit:u64,needle:str = "") -> str {
     let d: view dom.Document = h.doc
     let out = ""
     let stack: Vec<base.NodeId> = []
@@ -46,7 +46,13 @@ priv fn tool_inline_text(h:web.Host,labels:AxLabels,root:base.NodeId,limit:u64) 
         if !(d.at(k).kind is .Element) || ax_hidden(h,k) { continue }
         let tag = tag_of(d,k)
         if tag == "br" { out.push(" "); continue }
-        if !tool_inline_tag(tag) || tool_interactive(d,k,ax_role(h,labels,k)) { continue }
+        if !tool_inline_tag(tag) || tool_interactive(d,k,ax_role(h,labels,k)) {
+            // A visible skipped subtree separates runs. Never match across it.
+            if needle == "" { out.push(" ") }
+            else if lower_ascii(web.collapse(out)).contains(needle) { return out }
+            else { out = "" }
+            continue
+        }
         let sub = d.at(k).last
         while sub.is_some() && stack.len() < 4096 {
             stack.push(sub)
@@ -107,8 +113,8 @@ priv fn tool_scan(h:web.Host,args:std.json.Value,kind:str,only:Option<NodeAt>) -
             let name = ax_text(h,labels,n)
             if label != "" && name != label { continue }
             if text != "" && !lower_ascii(web.collapse(name)).contains(text) {
-                let inline = web.collapse(tool_inline_text(h,labels,n,65536))
-                if !lower_ascii(inline).contains(text) { continue }
+                let inline = web.collapse(tool_inline_text(h,labels,n,65536,text))
+                if !lower_ascii(inline).contains(text) && tool_own_text(d,n,text) == "" { continue }
             }
         }
         // Only one more match proves that something is left out.
@@ -153,7 +159,7 @@ priv fn tool_merge(h:web.Host,mut found:Vec<base.NodeId>,text:str) {
     for i in 0..found.len() {
         roles.push(ax_role(h,labels,found[i]))
         let words = lower_ascii(web.collapse(ax_text(h,labels,found[i])))
-        if !words.contains(text) { words = lower_ascii(web.collapse(tool_inline_text(h,labels,found[i],65536))) }
+        if !words.contains(text) { words = lower_ascii(web.collapse(tool_inline_text(h,labels,found[i],65536,text))) }
         said.push(words)
     }
     let gone: Set<u32> = Set.new()
