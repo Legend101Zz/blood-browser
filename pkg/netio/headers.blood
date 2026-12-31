@@ -167,6 +167,8 @@ pub fn request_headers(i: HeaderInput) -> Vec<net.Header> {
         }
         let over = if !from_req.is_empty() { move from_req } else { move from_cfg }
         if !over.is_empty() {
+            // Several cached validators can generate the same name. Emit its overrides once.
+            if handled.contains(m.name) { continue }
             for h in move over {
                 if header_ok(h) && !h.value.is_empty() { out.push(net.Header { name: m.name.clone(), value: h.value.clone() }) }
             }

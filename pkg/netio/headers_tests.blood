@@ -225,3 +225,15 @@ test "mixed-case Cache-Control extra is overridden exactly once" {
     assert overridden[0].name == "cache-control"
     assert header_all(overridden, "cache-control") == "no-store"
 }
+
+test "duplicate generated slots emit the caller group once" {
+    let url = std.url.parse("https://example.test/")?
+    let page: Option<std.url.Url> = .None
+    let extra: Vec<Header> = [Header { name:"If-None-Match", value:"a" }, Header { name:"if-none-match", value:"b" }]
+    let req = Request { url:url.text.clone(), dest:.Document }
+    let cfg = Config { headers:[Header { name:"IF-None-Match", value:"one" }, Header { name:"if-none-match", value:"two" }] }
+    for h2 in [false,true] {
+        let fields = request_headers(HeaderInput { url, req, method:"GET", config:cfg, page, rel:.Same, origin:"", cookie:"", h2, extra })
+        assert header_all(fields,"if-none-match") == "one, two"
+    }
+}
