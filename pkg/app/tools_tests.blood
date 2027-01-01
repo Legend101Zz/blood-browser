@@ -478,6 +478,13 @@ test "MCP find with text matches text split across inline child elements" {
 
     let save = tool_nodes(c, mut p, std.json.Value.parse("{\"text\":\"Save\"}")?, true)?
     assert save.len() == 1 && attr_text(p.host.doc, save[0].node, "id") == "act"
+    let _ = p.evaluate("document.body.innerHTML='<p>Save <b>now</b> <button>Save now</button></p><p>Blue<span style=display:block>Ocean</span>View</p><p>Left<span role=menuitemcheckbox>Box</span>Right</p><p>Up<span role=menuitemradio>Rad</span>Down</p><p id=plain>Intro'+'<span>x</span>'.repeat(4096)+'</p>';1")?
+    assert tool_nodes(c, mut p, std.json.Value.parse(r#"{"text":"Save now"}"#)?, true)?.len() == 2
+    for word in ["BlueOceanView", "LeftBoxRight", "UpRadDown"] {
+        assert tool_nodes(c, mut p, std.json.Value.parse("{\"text\":\"$word\"}")?, true)?.is_empty()
+    }
+    let prefix = tool_tree(mut c, mut p, "find", std.json.Value.parse(r#"{"text":"Intro"}"#)?)?
+    assert prefix.contains("Intro")
     let _ = p.evaluate("document.getElementById('plain').textContent='x'.repeat(66000)+'Needle';1")?
     let late = tool_tree(mut c, mut p, "find", std.json.Value.parse(r#"{"text":"Needle"}"#)?)?
     assert !late.starts_with("No matches")

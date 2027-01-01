@@ -23,18 +23,16 @@ priv fn tool_inline_tag(tag:str) -> bool {
 
 /// Collect visible text inside an element and its non-interactive inline formatting
 /// descendants so container elements do not absorb child blocks or interactive controls.
-priv fn tool_inline_text(h:web.Host,labels:AxLabels,root:base.NodeId,limit:u64,needle:str = "") -> str {
+priv fn tool_inline_text(h:web.Host,labels:AxLabels,root:base.NodeId,limit:u64,needle:str = "", omit:base.NodeId = base.NO_NODE) -> str {
     let d: view dom.Document = h.doc
     let out = ""
+    // Schedule one sibling at a time so the visit cap keeps the prefix.
     let stack: Vec<base.NodeId> = []
-    let child = d.at(root).last
-    while child.is_some() && stack.len() < 4096 {
-        stack.push(child)
-        child = d.at(child).prev
-    }
+    if d.at(root).first.is_some() { stack.push(d.at(root).first) }
     let visited: u64 = 0
     while !stack.is_empty() && visited < 4096 && out.len() < limit {
         let k = stack.remove(stack.len()-1) ?? break
+        if d.at(k).next.is_some() { stack.push(d.at(k).next) }
         visited += 1
         if d.at(k).kind is .Text {
             let chunk: view str = d.at(k).text
@@ -46,18 +44,15 @@ priv fn tool_inline_text(h:web.Host,labels:AxLabels,root:base.NodeId,limit:u64,n
         if !(d.at(k).kind is .Element) || ax_hidden(h,k) { continue }
         let tag = tag_of(d,k)
         if tag == "br" { out.push(" "); continue }
-        if !tool_inline_tag(tag) || tool_interactive(d,k,ax_role(h,labels,k)) {
+        let role = ax_role(h,labels,k)
+        if k == omit || !tool_inline_tag(tag) || !ax_in_line(h,k,.None) || tool_press(role) || tool_interactive(d,k,role) {
             // A visible skipped subtree separates runs. Never match across it.
             if needle == "" { out.push(" ") }
             else if lower_ascii(web.collapse(out)).contains(needle) { return out }
             else { out = "" }
             continue
         }
-        let sub = d.at(k).last
-        while sub.is_some() && stack.len() < 4096 {
-            stack.push(sub)
-            sub = d.at(sub).prev
-        }
+        if d.at(k).first.is_some() { stack.push(d.at(k).first) }
     }
     out
 }
@@ -176,7 +171,8 @@ priv fn tool_merge(h:web.Host,mut found:Vec<base.NodeId>,text:str) {
                 let same = if tool_press(roles[k]) { tool_press(roles[i]) && said[k] == said[i] } else {
                     // A generic ancestor can still be a keyboard target. Leave that lookup ambiguous.
                     !tool_field(roles[k]) && !tool_interactive(d,at,roles[k]) &&
-                        said[i] != "" && said[k].contains(said[i]) && tool_own_text(d,at,text) == ""
+                        said[i] != "" && said[k].contains(said[i]) && tool_own_text(d,at,text) == "" &&
+                        !lower_ascii(web.collapse(tool_inline_text(h,labels,at,65536,text,x))).contains(text)
                 }
                 if same { let _ = gone.insert(at.ix) }
             }
