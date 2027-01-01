@@ -454,7 +454,7 @@ test "MCP find with text matches text split across inline child elements" {
     c.frames.push(FrameRec { doc: 0, id: "target", loader: "first", url: "http://127.0.0.1:8080/find" })
     let p = web.Page.open(net.Handle.offline()?, web.PageOptions { scripts: true, visuals: true })
     defer p.close()
-    let html = "<main><div id=\"outer\"><p id=\"plain\">Plain Hello World</p><p id=\"inline\">Inline <b>Hello</b> World</p><div id=\"card\">Price: <span><strong>10</strong>\n  <em>USD</em></span></div><p id=\"vis\">Keep <span hidden>Secret</span> Visible</p><p id=\"wrap\">Click <button id=\"act\">Save</button> now</p></div></main>"
+    let html = "<main><div id=\"outer\"><p id=\"plain\">Plain Hello World</p><p id=\"inline\">Inline <b>Hello</b> World</p><div id=\"card\">Price: <span><strong>10</strong>\n  <em>USD</em></span></div><p id=\"vis\">Keep <span hidden>Secret</span> Visible</p><p id=\"wrap\">Click <button id=\"act\">Save</button> now</p></div><p id=contents>Hello <span style=display:contents>brave</span> world</p><p id=atomic>Hello <span style=display:inline-block>brave</span> world</p><p id=block>Hello <span style=display:block>brave</span> world</p></main>"
     let _ = p.set_content(html, "http://127.0.0.1:8080/find")
 
     let plain = tool_tree(mut c, mut p, "find", std.json.Value.parse("{\"text\":\"Plain Hello World\"}")?)?
@@ -464,6 +464,11 @@ test "MCP find with text matches text split across inline child elements" {
     assert inline.contains("paragraph \"Inline Hello World\" id=\"inline\"")
     assert !inline.contains("id=\"outer\"")
     assert tool_nodes(c, mut p, std.json.Value.parse("{\"text\":\"Inline Hello World\"}")?, true)?.len() == 1
+
+    let wrappers = tool_tree(mut c, mut p, "find", std.json.Value.parse("{\"text\":\"Hello brave world\"}")?)?
+    assert wrappers.contains("paragraph \"Hello brave world\" id=\"contents\"")
+    assert wrappers.contains("paragraph \"Hello brave world\" id=\"atomic\"")
+    assert !wrappers.contains("id=\"block\"")
 
     let card = tool_tree(mut c, mut p, "find", std.json.Value.parse("{\"text\":\"Price: 10 USD\"}")?)?
     assert card.contains("id=\"card\"")

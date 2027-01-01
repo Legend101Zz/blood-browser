@@ -45,7 +45,7 @@ priv fn tool_inline_text(h:web.Host,labels:AxLabels,root:base.NodeId,limit:u64,n
         let tag = tag_of(d,k)
         if tag == "br" { out.push(" "); continue }
         let role = ax_role(h,labels,k)
-        if k == omit || !tool_inline_tag(tag) || !ax_in_line(h,k,.None) || tool_press(role) || tool_interactive(d,k,role) {
+        if k == omit || !tool_inline_tag(tag) || !ax_in_line(h,k,.None,true) || tool_press(role) || tool_interactive(d,k,role) {
             // A visible skipped subtree separates runs. Never match across it.
             if needle == "" { out.push(" ") }
             else if lower_ascii(web.collapse(out)).contains(needle) { return out }
