@@ -710,3 +710,23 @@ test "HTML: dialog and FormData round image coordinates in local space" {
     p.click_at(87.75,75.25)?
     assert p.evaluate("!d.open && d.returnValue==='24,17'")? == "true"
 }
+
+test "HTML: dialog image Space activation requires uncancelled down and up" {
+    let rt = js.Runtime.new()?
+    defer rt.close()
+    lab(mut rt, "<!doctype html><dialog open id=d><form method=dialog><input type=image id=x></form></dialog>")
+    assert run(mut rt, "var log='',cancel='keydown';x.focus();x.onkeydown=e=>{log+='d';if(cancel==='keydown')e.preventDefault()};x.onkeyup=e=>{log+='u';if(cancel==='keyup')e.preventDefault()};x.onclick=()=>log+='c';d.returnValue='old'") == "old"
+    for split in [false,true] {
+        for cancel in ["keydown","keyup","none"] {
+            let _ = run(mut rt, "if(!d.open)d.show();x.focus();d.returnValue='old';log='';cancel='$cancel'")
+            if split {
+                let key = Key { key:" ", code:"Space", text:" ", vk:32 }
+                user_key_down(mut rt,key)
+                user_key_up(mut rt,key)
+            } else { assert input_key(mut rt,base.NO_NODE,"Space") }
+            let got = run(mut rt, "[log,d.open,d.returnValue].join('|')")
+            if cancel == "none" { assert got == "duc|false|0,0" }
+            else { assert got == "du|true|old" }
+        }
+    }
+}

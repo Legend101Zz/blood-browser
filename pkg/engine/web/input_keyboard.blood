@@ -115,7 +115,8 @@ priv fn input_key(mut rt: js.Runtime, n: base.NodeId, text: str) -> bool {
     if k.key != "Escape" { dialog_gesture(mut rt.host) }
     if n.is_some() { input_focus(mut rt, n) }
     let target = key_node(rt.host)
-    if key_notify(mut rt, target, "keydown", k) {
+    let down_allowed = key_notify(mut rt, target, "keydown", k)
+    if down_allowed {
         let current = key_node(rt.host)
         if k.character == 0 || k.ctrl || k.meta || k.alt || key_notify(mut rt, current, "keypress", k) {
             key_default(mut rt, current, k)
@@ -123,7 +124,7 @@ priv fn input_key(mut rt: js.Runtime, n: base.NodeId, text: str) -> bool {
     }
     let up = key_node(rt.host)
     let allowed = key_notify(mut rt, up, "keyup", k)
-    if allowed && k.key == " " && target == up && (html_tag(rt.host.doc, up) is "button" | "summary" ||
+    if down_allowed && allowed && k.key == " " && target == up && (html_tag(rt.host.doc, up) is "button" | "summary" ||
         (html_tag(rt.host.doc, up) == "input" && input_type(rt.host.doc, up) is "checkbox" | "radio" | "button" | "submit" | "image")) {
         synthetic_click(mut rt, up, true)
     }
