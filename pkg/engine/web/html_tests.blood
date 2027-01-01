@@ -252,6 +252,38 @@ test "HTML: dialog form submit only updates returnValue when submitter has a val
     check_html(mut rt, "d.show(); named.click(); !d.open && d.returnValue==='ok'")?
 }
 
+test "HTML: dialog and FormData round image coordinates in local space" {
+    let p = input_page("<dialog open id=d><form id=f method=dialog><input type=image name=map id=x style='position:fixed;left:40.25px;top:40.75px;width:100px;height:70px;padding:0;border:0'></form></dialog>")?
+    defer p.close()
+    p.click_at(63.5,58.5)?
+    assert p.evaluate("!d.open && d.returnValue==='23,18'")? == "true"
+    assert p.evaluate("d.show(); d.returnValue='old'; f.requestSubmit(x); !d.open && d.returnValue==='23,18'")? == "true"
+    assert p.evaluate("let fd=new FormData(f,x); fd.get('map.x')==='23' && fd.get('map.y')==='18'")? == "true"
+    let _ = p.evaluate("d.show(); x.style.transformOrigin='0 0'; x.style.transform='scale(2)'")?
+    p.click_at(87.75,75.25)?
+    assert p.evaluate("!d.open && d.returnValue==='24,17'")? == "true"
+}
+
+test "HTML: dialog image Space activation requires uncancelled down and up" {
+    let rt = js.Runtime.new()?
+    defer rt.close()
+    lab(mut rt, "<!doctype html><dialog open id=d><form method=dialog><input type=image id=x></form></dialog>")
+    assert run(mut rt, "var log='',cancel='keydown';x.focus();x.onkeydown=e=>{log+='d';if(cancel==='keydown')e.preventDefault()};x.onkeyup=e=>{log+='u';if(cancel==='keyup')e.preventDefault()};x.onclick=()=>log+='c';d.returnValue='old'") == "old"
+    for split in [false,true] {
+        for cancel in ["keydown","keyup","none"] {
+            let _ = run(mut rt, "if(!d.open)d.show();x.focus();d.returnValue='old';log='';cancel='$cancel'")
+            if split {
+                let key = Key { key:" ", code:"Space", text:" ", vk:32 }
+                user_key_down(mut rt,key)
+                user_key_up(mut rt,key)
+            } else { assert input_key(mut rt,base.NO_NODE,"Space") }
+            let got = run(mut rt, "[log,d.open,d.returnValue].join('|')")
+            if cancel == "none" { assert got == "duc|false|0,0" }
+            else { assert got == "du|true|old" }
+        }
+    }
+}
+
 test "HTML: decimal steps, wrapping times, CSS colours, IDN and autocomplete" {
     let rt = js.Runtime.new()?
     defer rt.close()
@@ -697,36 +729,4 @@ test "HTML: an indeterminate checkbox matches :indeterminate and not :checked" {
     check_html(mut rt, "x.indeterminate=true; true")?
     check_html(mut rt, "x.click(); !x.indeterminate && !x.matches(':indeterminate') && !x.checked")?
     check_html(mut rt, "x.checked=true; x.matches(':checked')")?
-}
-
-test "HTML: dialog and FormData round image coordinates in local space" {
-    let p = input_page("<dialog open id=d><form id=f method=dialog><input type=image name=map id=x style='position:fixed;left:40.25px;top:40.75px;width:100px;height:70px;padding:0;border:0'></form></dialog>")?
-    defer p.close()
-    p.click_at(63.5,58.5)?
-    assert p.evaluate("!d.open && d.returnValue==='23,18'")? == "true"
-    assert p.evaluate("d.show(); d.returnValue='old'; f.requestSubmit(x); !d.open && d.returnValue==='23,18'")? == "true"
-    assert p.evaluate("let fd=new FormData(f,x); fd.get('map.x')==='23' && fd.get('map.y')==='18'")? == "true"
-    let _ = p.evaluate("d.show(); x.style.transformOrigin='0 0'; x.style.transform='scale(2)'")?
-    p.click_at(87.75,75.25)?
-    assert p.evaluate("!d.open && d.returnValue==='24,17'")? == "true"
-}
-
-test "HTML: dialog image Space activation requires uncancelled down and up" {
-    let rt = js.Runtime.new()?
-    defer rt.close()
-    lab(mut rt, "<!doctype html><dialog open id=d><form method=dialog><input type=image id=x></form></dialog>")
-    assert run(mut rt, "var log='',cancel='keydown';x.focus();x.onkeydown=e=>{log+='d';if(cancel==='keydown')e.preventDefault()};x.onkeyup=e=>{log+='u';if(cancel==='keyup')e.preventDefault()};x.onclick=()=>log+='c';d.returnValue='old'") == "old"
-    for split in [false,true] {
-        for cancel in ["keydown","keyup","none"] {
-            let _ = run(mut rt, "if(!d.open)d.show();x.focus();d.returnValue='old';log='';cancel='$cancel'")
-            if split {
-                let key = Key { key:" ", code:"Space", text:" ", vk:32 }
-                user_key_down(mut rt,key)
-                user_key_up(mut rt,key)
-            } else { assert input_key(mut rt,base.NO_NODE,"Space") }
-            let got = run(mut rt, "[log,d.open,d.returnValue].join('|')")
-            if cancel == "none" { assert got == "duc|false|0,0" }
-            else { assert got == "du|true|old" }
-        }
-    }
 }
